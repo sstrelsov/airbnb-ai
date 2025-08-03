@@ -1,54 +1,96 @@
-"""LangGraph single-node graph template.
+"""Workflow orchestration for the String Viability Calculator agent.
 
-Returns a predefined response. Replace logic and configuration as needed.
+This module defines the workflow, state management, and main loop for interacting
+with the agent, which uses language models and tools to calculate string viability.
 """
 
-from __future__ import annotations
+from typing import Annotated, Literal
 
-from dataclasses import dataclass
-from typing import Any, Dict, TypedDict
+from langchain.chat_models import init_chat_model
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import END, START, StateGraph
+from langgraph.graph.message import add_messages
+from langgraph.prebuilt import ToolNode
+from typing_extensions import TypedDict
 
-from langchain_core.runnables import RunnableConfig
-from langgraph.graph import StateGraph
+from .tools import AVAILABLE_TOOLS
 
-
-class Configuration(TypedDict):
-    """Configurable parameters for the agent.
-
-    Set these when creating assistants OR when invoking the graph.
-    See: https://langchain-ai.github.io/langgraph/cloud/how-tos/configuration_cloud/
-    """
-
-    my_configurable_param: str
+model = init_chat_model("openai:gpt-4.1")
+llm = model.bind_tools(AVAILABLE_TOOLS)
 
 
-@dataclass
-class State:
-    """Input state for the agent.
+class WorkflowState(TypedDict):
+    """State dictionary for the workflow, containing the conversation messages."""
 
-    Defines the initial structure of incoming data.
-    See: https://langchain-ai.github.io/langgraph/concepts/low_level/#state
-    """
-
-    changeme: str = "example"
+    messages: Annotated[list[BaseMessage], add_messages]
 
 
-async def call_model(state: State, config: RunnableConfig) -> Dict[str, Any]:
-    """Process input and returns output.
-
-    Can use runtime configuration to alter behavior.
-    """
-    configuration = config["configurable"]
-    return {
-        "changeme": "output from call_model. "
-        f'Configured with {configuration.get("my_configurable_param")}'
-    }
+def chatbot_node(state: WorkflowState) -> dict:
+    system_prompt = """You calculate string viability.
+Ask for a number if you don't have one, then use the calculate_str_viability tool.
+Keep it conversational."""
+    messages = [SystemMessage(content=system_prompt)] + state["messages"]
+    response = llm.invoke(messages)
+    return {"messages": [response]}
 
 
-# Define the graph
-graph = (
-    StateGraph(State, context_schema=Configuration)
-    .add_node(call_model)
-    .add_edge("__start__", "call_model")
-    .compile(name="New Graph")
-)
+def should_use_tools(state: WorkflowState) -> Literal["tools", "end"]:
+    last_message = state["messages"][-1]
+    if hasattr(last_message, "tool_calls") and len(last_message.tool_calls) > 0:
+        return "tools"
+    return "end"
+
+
+def create_workflow():
+    workflow = StateGraph(WorkflowState)
+    workflow.add_node("chatbot", chatbot_node)
+    workflow.add_node("tools", ToolNode(AVAILABLE_TOOLS))
+
+    workflow.add_edge(START, "chatbot")
+    workflow.add_conditional_edges(
+        "chatbot", should_use_tools, {"tools": "tools", "end": END}
+    )
+    workflow.add_edge("tools", "chatbot")
+
+    return workflow.compile(checkpointer=InMemorySaver())
+
+
+def run_workflow():
+    print("🚀 String Viability Calculator - give me numbers, I'll double them!")
+    print("Type 'quit' to exit.\n")
+
+    workflow = create_workflow()
+    config = {"configurable": {"thread_id": "session_1"}}
+
+    while True:
+        user_input = input("You: ").strip()
+
+        if user_input.lower() in ["quit", "exit", "q"]:
+            print("👋 Goodbye!")
+            break
+
+        if not user_input:
+            continue
+
+        try:
+            events = workflow.stream(
+                {"messages": [HumanMessage(content=user_input)]},
+                config,
+                stream_mode="values",
+            )
+
+            for event in events:
+                if event["messages"]:
+                    last_message = event["messages"][-1]
+                    if isinstance(last_message, AIMessage):
+                        print(f"Assistant: {last_message.content}")
+            print()
+        except Exception as e:
+            print(f"Error: {e}")
+
+
+graph = create_workflow()
+
+if __name__ == "__main__":
+    run_workflow()

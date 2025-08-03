@@ -8,10 +8,7 @@ authors = [
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.9"
-dependencies = [
-    "langgraph>=0.2.6",
-    "python-dotenv>=1.0.1",
-]
+dependencies = ["langgraph>=0.2.6", "python-dotenv>=1.0.1"]
 
 
 [project.optional-dependencies]
@@ -47,8 +44,10 @@ lint.ignore = [
     # We actually do want to import from typing_extensions
     "UP035",
     # Relax the convention by _not_ requiring documentation for every function parameter.
-    "D417",
-    "E501",
+    "D417", # Missing docstring in public module
+    "E501", # Line too long
+    "D103", # ← docstrings for public methods
+    "T201", # print
 ]
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["D", "UP"]
