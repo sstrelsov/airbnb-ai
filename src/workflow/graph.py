@@ -1,45 +1,16 @@
 """Workflow orchestration for the String Viability Calculator agent.
 
-This module defines the workflow, state management, and main loop for interacting
+This module defines the workflow creation and main loop for interacting
 with the agent, which uses language models and tools to calculate string viability.
 """
 
-from typing import Annotated, Literal
-
-from langchain.chat_models import init_chat_model
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
-from langgraph.checkpoint.memory import InMemorySaver
+from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.graph import END, START, StateGraph
-from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
-from typing_extensions import TypedDict
 
-from .tools import AVAILABLE_TOOLS
-
-model = init_chat_model("openai:gpt-4.1")
-llm = model.bind_tools(AVAILABLE_TOOLS)
-
-
-class WorkflowState(TypedDict):
-    """State dictionary for the workflow, containing the conversation messages."""
-
-    messages: Annotated[list[BaseMessage], add_messages]
-
-
-def chatbot_node(state: WorkflowState) -> dict:
-    system_prompt = """You calculate string viability.
-Ask for a number if you don't have one, then use the calculate_str_viability tool.
-Keep it conversational."""
-    messages = [SystemMessage(content=system_prompt)] + state["messages"]
-    response = llm.invoke(messages)
-    return {"messages": [response]}
-
-
-def should_use_tools(state: WorkflowState) -> Literal["tools", "end"]:
-    last_message = state["messages"][-1]
-    if hasattr(last_message, "tool_calls") and len(last_message.tool_calls) > 0:
-        return "tools"
-    return "end"
+from src.workflow.nodes import chatbot_node, should_use_tools
+from src.workflow.state import WorkflowState
+from src.workflow.tools import AVAILABLE_TOOLS
 
 
 def create_workflow():
@@ -53,7 +24,7 @@ def create_workflow():
     )
     workflow.add_edge("tools", "chatbot")
 
-    return workflow.compile(checkpointer=InMemorySaver())
+    return workflow.compile()
 
 
 def run_workflow():
