@@ -8,9 +8,9 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.graph import END, START, StateGraph
 from langgraph.prebuilt import ToolNode
 
-from src.workflow.nodes import chatbot_node, should_use_tools
-from src.workflow.state import WorkflowState
-from src.workflow.tools import AVAILABLE_TOOLS
+from workflow.nodes import chatbot_node, should_use_tools
+from workflow.state import WorkflowState
+from workflow.tools import AVAILABLE_TOOLS
 
 
 def create_workflow():

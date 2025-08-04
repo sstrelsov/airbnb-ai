@@ -8,9 +8,9 @@ from jinja2 import Environment, FileSystemLoader
 from langchain.chat_models import init_chat_model
 from langchain_core.messages import SystemMessage
 
-from src.workflow.prompts import PromptTemplate
-from src.workflow.state import WorkflowState
-from src.workflow.tools import AVAILABLE_TOOLS
+from workflow.prompts import PromptTemplate
+from workflow.state import WorkflowState
+from workflow.tools import AVAILABLE_TOOLS
 
 load_dotenv()
 
